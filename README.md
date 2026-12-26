@@ -17,9 +17,9 @@ Using Parquet format has two advantages
 
 ```
 <dependency>
-    <groupId>com.dejim</groupId>
-    <artifactId>parquet</artifactId>
-    <version>1.0.24-SNAPSHOT</version>
+    <groupId>io.github.jrhuerga</groupId>
+    <artifactId>mule-parquet-connector</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
     <classifier>mule-plugin</classifier>
 </dependency>
 ```
