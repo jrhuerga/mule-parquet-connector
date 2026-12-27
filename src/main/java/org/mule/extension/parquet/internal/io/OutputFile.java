@@ -11,8 +11,8 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static java.nio.file.StandardOpenOption.APPEND;
 import static java.nio.file.StandardOpenOption.CREATE;
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
 
 public final class OutputFile {
@@ -47,8 +47,10 @@ public final class OutputFile {
   private static PositionOutputStream makePositionOutputStream(@Nonnull Path file, int ioBufSize, boolean trunc)
           throws IOException
   {
-    final OutputStream output = new BufferedOutputStream(
-            Files.newOutputStream(file, CREATE, trunc ? TRUNCATE_EXISTING : APPEND), ioBufSize);
+    // Appending a new Parquet file would invalidate offsets recorded from position zero.
+    final OutputStream output = new BufferedOutputStream(trunc
+            ? Files.newOutputStream(file, CREATE, TRUNCATE_EXISTING)
+            : Files.newOutputStream(file, CREATE_NEW), ioBufSize);
 
     return new PositionOutputStream() {
       private long position = 0;

@@ -41,6 +41,7 @@ This operation allows you to write a parquet file to an InputStream (e.g. #[payl
 ### Read Parquet - File
 
 This operation allows you to read a parquet file from a local file system. It returns the data back in JSON format.
+Like the stream reader, it returns nested collections as arrays and Avro logical dates as ISO-8601 strings.
 
 * Parquet File Location - This is the location on the local file system where the operation will grab the parquet file.
 
@@ -52,6 +53,7 @@ Writing data to a parquet file isn't a straightforward process. It requires a sc
 
 * Body - This is the output from DataWeave component with data set with the MIME type of `application/avro`
 * File Output Location - This is the location to write the parquet file on the local file system.
+  The file must not already exist; the operation fails rather than overwriting it.
 * Compression Codec - You can select the compression technique when configuring the operation. The GZip compression rate is higher than Snappy, and creates smaller files. However, Snappy generally provides better performance.
 
 <img src="https://raw.githubusercontent.com/djuang1/parquet/main/doc/img/write_avro_to_parquet.png" width="600px">

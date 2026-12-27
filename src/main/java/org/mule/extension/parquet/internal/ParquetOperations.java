@@ -14,24 +14,14 @@ import org.apache.avro.generic.GenericDatumReader;
 import org.apache.avro.generic.GenericDatumWriter;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.generic.GenericData.Record;
-import org.apache.avro.io.DatumWriter;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
 import org.apache.parquet.avro.AvroParquetReader;
 import org.apache.parquet.avro.AvroParquetWriter;
-import org.apache.parquet.avro.AvroSchemaConverter;
-import org.apache.parquet.avro.AvroWriteSupport;
 import org.apache.avro.io.EncoderFactory;
-import org.apache.avro.io.JsonEncoder;
-import org.apache.parquet.hadoop.ParquetFileReader;
 import org.apache.parquet.hadoop.ParquetReader;
 import org.apache.parquet.hadoop.ParquetWriter;
 import org.apache.parquet.hadoop.metadata.CompressionCodecName;
-import org.apache.parquet.hadoop.metadata.ParquetMetadata;
-import org.apache.parquet.schema.MessageType;
-import org.apache.parquet.tools.json.JsonRecordFormatter;
-import org.apache.parquet.tools.read.SimpleReadSupport;
-import org.apache.parquet.tools.read.SimpleRecord;
 import org.mule.runtime.extension.api.annotation.param.MediaType;
 import org.mule.runtime.extension.api.annotation.param.Optional;
 import org.mule.runtime.extension.api.annotation.param.display.DisplayName;
@@ -48,10 +38,6 @@ import org.apache.avro.LogicalType;
 
 import org.apache.avro.io.Decoder;
 import org.apache.avro.io.DecoderFactory;
-
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -104,25 +90,17 @@ public class ParquetOperations {
 			throws IOException {
 
 		GenericDatumReader<Object> greader = new GenericDatumReader<Object>();
-		DataFileStream dataStreamReader = new DataFileStream(body, greader);
-
-		// convert Avro schema to Parquet schema
-		Schema avroSchema = dataStreamReader.getSchema();
-		MessageType parquetSchema = new AvroSchemaConverter().convert(avroSchema);
-		AvroWriteSupport writeSupport = new AvroWriteSupport(parquetSchema, avroSchema);
-
-		java.nio.file.Path outputPath = Paths.get(parquetFilePath);
-
-		final ParquetWriter<GenericData.Record> writer = createParquetWriterInstance(avroSchema, outputPath, codec);
-
-		GenericRecord avroRecord = null;
-		while (dataStreamReader.hasNext()) {
-			avroRecord = (GenericRecord) dataStreamReader.next();
-			writer.write((Record) avroRecord);
-			// System.out.print(avroRecord.toString());
+		// Close the input even when the destination already exists and writer creation fails.
+		try (DataFileStream dataStreamReader = new DataFileStream(body, greader)) {
+			Schema avroSchema = dataStreamReader.getSchema();
+			java.nio.file.Path outputPath = Paths.get(parquetFilePath);
+			try (ParquetWriter<GenericData.Record> writer = createParquetWriterInstance(avroSchema, outputPath, codec)) {
+				while (dataStreamReader.hasNext()) {
+					GenericRecord avroRecord = (GenericRecord) dataStreamReader.next();
+					writer.write((Record) avroRecord);
+				}
+			}
 		}
-		writer.close();
-		dataStreamReader.close();
 
 		return body;
 	}
@@ -138,32 +116,27 @@ public class ParquetOperations {
 	@MediaType(value = MediaType.APPLICATION_JSON, strict = false)
 	@DisplayName("Read Parquet - File")
 	public String readParquet(
-			@DisplayName("Parquet File Location") @org.mule.runtime.extension.api.annotation.param.display.Path(type = FILE, location = EXTERNAL) String parquetFilePath) {
+			@DisplayName("Parquet File Location") @org.mule.runtime.extension.api.annotation.param.display.Path(type = FILE, location = EXTERNAL) String parquetFilePath) throws IOException {
 
-		ParquetReader<SimpleRecord> reader = null;
-		JsonArray array = new JsonArray();
-		JsonParser parser = new JsonParser();
-		String item = null;
+		// Reuse the stream reader to preserve nested collections after upgrading Parquet.
+		List<String> records = new ArrayList<>();
 
-		try {
-			reader = ParquetReader.builder(new SimpleReadSupport(), new Path(parquetFilePath)).build();
-			ParquetMetadata metadata = ParquetFileReader.readFooter(new Configuration(), new Path(parquetFilePath));
+		Configuration conf = new Configuration();
+		conf.setBoolean(org.apache.parquet.avro.AvroReadSupport.READ_INT96_AS_FIXED, true);
 
-			JsonRecordFormatter.JsonGroupFormatter formatter = JsonRecordFormatter
-					.fromSchema(metadata.getFileMetaData().getSchema());
-
-			for (SimpleRecord value = reader.read(); value != null; value = reader.read()) {
-				item = formatter.formatRecord(value);
-				JsonObject jsonObject = (JsonObject) parser.parse(item);
-				array.add(jsonObject);
+		// Close the reader and propagate failures instead of returning partial results.
+		try (ParquetReader<GenericRecord> reader = AvroParquetReader.<GenericRecord>builder(new Path(parquetFilePath))
+				.disableCompatibility()
+				.withConf(conf)
+				.build()) {
+			GenericRecord record;
+			while ((record = reader.read()) != null) {
+				String jsonRecord = deserialize(record.getSchema(), toByteArray(record.getSchema(), record)).toString();
+				jsonRecord = ParquetTimestampUtils.convertInt96(jsonRecord);
+				records.add(jsonRecord);
 			}
-
-		} catch (IllegalArgumentException e) {
-			e.printStackTrace();
-		} catch (IOException e) {
-			e.printStackTrace();
 		}
-		return array.toString();
+		return records.toString();
 	}
 
 	@MediaType(value = MediaType.APPLICATION_JSON, strict = false)
@@ -238,6 +211,8 @@ public class ParquetOperations {
 
 	private GenericRecord deserialize(Schema schema, byte[] data) throws IOException {
 		GenericData.get().addLogicalTypeConversion(new TimestampMillisConversion());
+		// After upgrading Avro from 1.11.2 to 1.12.2, decode date values as LocalDate.
+		GenericData.get().addLogicalTypeConversion(new TimeConversions.DateConversion());
 		InputStream is = new ByteArrayInputStream(data);
 		Decoder decoder = DecoderFactory.get().binaryDecoder(is, null);
 		DatumReader<GenericRecord> reader = new GenericDatumReader<>(schema, schema, GenericData.get());
@@ -247,6 +222,8 @@ public class ParquetOperations {
 	private byte[] toByteArray(Schema schema, GenericRecord genericRecord) throws IOException {
 		GenericDatumWriter<GenericRecord> writer = new GenericDatumWriter<>(schema);
 		writer.getData().addLogicalTypeConversion(new TimeConversions.TimestampMillisConversion());
+		// After upgrading Avro from 1.11.2 to 1.12.2, encode LocalDate values as Avro integers.
+		writer.getData().addLogicalTypeConversion(new TimeConversions.DateConversion());
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		BinaryEncoder encoder = EncoderFactory.get().binaryEncoder(baos, null);
 		writer.write(genericRecord, encoder);

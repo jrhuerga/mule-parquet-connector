@@ -8,13 +8,15 @@
     <!-- This should be the Anypoint organization ID. -->
     <groupId>e6a7c035-5cfb-43ec-9cdd-2356260b91e0</groupId>
     <artifactId>mule-parquet-connector</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.1-SNAPSHOT</version>
     <packaging>mule-extension</packaging>
     <name>Parquet Connector - Mule 4</name>
 
     <properties>
         <!-- This should be the same organization ID as the groupId above. -->
         <exchange.organizationId>e6a7c035-5cfb-43ec-9cdd-2356260b91e0</exchange.organizationId>
+        <hadoop.version>3.4.3</hadoop.version>
+        <parquet.version>1.13.1</parquet.version>
     </properties>
 
     <parent>
@@ -24,66 +26,81 @@
     </parent>
 
 	<dependencies>
+		<!-- Regression tests for file creation and Parquet round trips. -->
+		<dependency>
+			<groupId>junit</groupId>
+			<artifactId>junit</artifactId>
+			<version>4.13.2</version>
+			<scope>test</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.apache.hadoop</groupId>
 			<artifactId>hadoop-client</artifactId>
-			<version>3.3.6</version>
+            <version>${hadoop.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.hadoop</groupId>
 			<artifactId>hadoop-common</artifactId>
-			<version>3.3.6</version>
+            <version>${hadoop.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.hadoop</groupId>
 			<artifactId>hadoop-mapreduce-client-core</artifactId>
-			<version>3.3.6</version>
+            <version>${hadoop.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.hadoop</groupId>
 			<artifactId>hadoop-hdfs</artifactId>
-			<version>3.3.6</version>
-		</dependency>
-		<dependency>
-			<groupId>org.apache.parquet</groupId>
-			<artifactId>parquet-tools</artifactId>
-			<version>1.11.2</version>
+            <version>${hadoop.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.avro</groupId>
 			<artifactId>avro</artifactId>
-			<version>1.11.2</version>
+			<version>1.12.2</version>
 		</dependency>
+		<!-- parquet-tools 1.11.2 bundled older Parquet classes; file reads now use parquet-avro. -->
 		<dependency>
 			<groupId>org.apache.parquet</groupId>
 			<artifactId>parquet-common</artifactId>
-			<version>1.12.3</version>
+            <version>${parquet.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.parquet</groupId>
 			<artifactId>parquet-encoding</artifactId>
-			<version>1.12.3</version>
+            <version>${parquet.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.parquet</groupId>
 			<artifactId>parquet-column</artifactId>
-			<version>1.12.3</version>
+            <version>${parquet.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.parquet</groupId>
 			<artifactId>parquet-hadoop</artifactId>
-			<version>1.12.3</version>
+            <version>${parquet.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.parquet</groupId>
 			<artifactId>parquet-avro</artifactId>
-			<version>1.12.3</version>
+            <version>${parquet.version}</version>
 		</dependency>
 		
     </dependencies>
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <dependencies>
+                    <!-- Run the JUnit 4 regression tests without selecting a transitive JUnit Platform engine. -->
+                    <dependency>
+                        <groupId>org.apache.maven.surefire</groupId>
+                        <artifactId>surefire-junit4</artifactId>
+                        <version>${maven.surefire.plugin.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
             <plugin>
                 <groupId>org.mule.tools.maven</groupId>
                 <artifactId>exchange-mule-maven-plugin</artifactId>
