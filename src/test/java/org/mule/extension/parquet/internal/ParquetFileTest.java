@@ -92,6 +92,20 @@ public class ParquetFileTest {
         }
     }
 
+    @Test
+    public void streamOperationRoundTripsWithBrotli() throws IOException {
+        ParquetOperations operations = new ParquetOperations();
+        try (InputStream parquet = operations.writeAvroToParquetStream(
+                new ByteArrayInputStream(employeeAvro()), CompressionCodecName.BROTLI)) {
+            JsonArray employees = JsonParser.parseString(operations.readParquetStream(parquet)).getAsJsonArray();
+            assertEquals(5000, employees.size());
+            JsonObject employee = employees.get(0).getAsJsonObject();
+            assertEquals("Ana", employee.get("name").getAsString());
+            assertEquals("1970-01-01", employee.get("birthDate").getAsString());
+            assertEquals(2, employee.getAsJsonArray("vacations").get(0).getAsJsonObject().get("daysTaken").getAsInt());
+        }
+    }
+
     private byte[] employeeAvro() throws IOException {
         Schema schema = new Schema.Parser().parse("{\"type\":\"record\",\"name\":\"Employee\",\"fields\":["
                 + "{\"name\":\"name\",\"type\":\"string\"},"

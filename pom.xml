@@ -8,7 +8,7 @@
     <!-- This should be the Anypoint organization ID. -->
     <groupId>e6a7c035-5cfb-43ec-9cdd-2356260b91e0</groupId>
     <artifactId>mule-parquet-connector</artifactId>
-    <version>0.1.1-SNAPSHOT</version>
+    <version>0.1.5-SNAPSHOT</version>
     <packaging>mule-extension</packaging>
     <name>Parquet Connector - Mule 4</name>
 
@@ -17,15 +17,24 @@
         <exchange.organizationId>e6a7c035-5cfb-43ec-9cdd-2356260b91e0</exchange.organizationId>
         <hadoop.version>3.4.3</hadoop.version>
         <parquet.version>1.13.1</parquet.version>
+        <min.mule.version>4.9.0</min.mule.version>
+        <maven.surefire.plugin.version>3.2.5</maven.surefire.plugin.version>
     </properties>
 
     <parent>
         <groupId>org.mule.extensions</groupId>
-        <artifactId>mule-modules-parent</artifactId>
-        <version>1.10.0</version>
+        <artifactId>mule-java-extension-parent</artifactId>
+        <version>1.11.0</version>
     </parent>
 
 	<dependencies>
+		<!-- Legacy extension API packages used by this connector. -->
+		<dependency>
+			<groupId>org.mule.runtime</groupId>
+			<artifactId>mule-extensions-api</artifactId>
+			<version>1.11.0</version>
+			<scope>provided</scope>
+		</dependency>
 		<!-- Regression tests for file creation and Parquet round trips. -->
 		<dependency>
 			<groupId>junit</groupId>
@@ -84,6 +93,44 @@
 			<artifactId>parquet-avro</artifactId>
             <version>${parquet.version}</version>
 		</dependency>
+		<!-- Optional compression algorithm dependency: LZ4. Remove it if LZ4 compression is not needed. -->
+		<dependency>
+			<groupId>at.yawk.lz4</groupId>
+			<artifactId>lz4-java</artifactId>
+			<version>1.9.0</version>
+		</dependency>
+		<!-- Optional compression algorithm dependency: Brotli4j. Remove this and the native artifacts if Brotli compression is not needed. -->
+		<dependency>
+			<groupId>com.aayushatharva.brotli4j</groupId>
+			<artifactId>brotli4j</artifactId>
+			<version>1.24.0</version>
+		</dependency>
+		<!-- Windows native library for the Brotli compression algorithm. Remove it if Brotli on Windows is not needed. -->
+		<dependency>
+			<groupId>com.aayushatharva.brotli4j</groupId>
+			<artifactId>native-windows-x86_64</artifactId>
+			<version>1.24.0</version>
+			<scope>runtime</scope>
+		</dependency>
+		<!-- Linux native library for the Brotli compression algorithm. Remove it if Brotli on Linux is not needed. -->
+		<dependency>
+			<groupId>com.aayushatharva.brotli4j</groupId>
+			<artifactId>native-linux-x86_64</artifactId>
+			<version>1.24.0</version>
+			<scope>runtime</scope>
+		</dependency>
+		<!-- Optional compression algorithm dependency: LZO. Remove it if LZO compression is not needed. -->
+		<dependency>
+			<groupId>org.anarres.lzo</groupId>
+			<artifactId>lzo-hadoop</artifactId>
+			<version>1.0.1</version>
+			<exclusions>
+				<exclusion>
+					<groupId>org.apache.hadoop</groupId>
+					<artifactId>hadoop-core</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		
     </dependencies>
 
@@ -92,6 +139,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <version>${maven.surefire.plugin.version}</version>
                 <dependencies>
                     <!-- Run the JUnit 4 regression tests without selecting a transitive JUnit Platform engine. -->
                     <dependency>
@@ -138,7 +186,21 @@
             <name>MuleSoft Public Repository</name>
             <url>https://repository.mulesoft.org/nexus/content/repositories/public/</url>
         </repository>
+        <repository>
+            <id>mulesoft-releases</id>
+            <name>MuleSoft Releases Repository</name>
+            <url>https://repository.mulesoft.org/releases/</url>
+            <layout>default</layout>
+        </repository>
     </repositories>
+    <pluginRepositories>
+        <pluginRepository>
+            <id>mulesoft-releases</id>
+            <name>MuleSoft Releases Repository</name>
+            <url>https://repository.mulesoft.org/releases/</url>
+            <layout>default</layout>
+        </pluginRepository>
+    </pluginRepositories>
 
     <distributionManagement>
         <repository>
